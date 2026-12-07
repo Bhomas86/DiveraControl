@@ -227,7 +227,7 @@ Example of personally addressed future events awaiting a response (replace the e
 {% endfor %}
 ```
 
-Recorder settings remain unchanged. Home Assistant cannot record state attributes exceeding the combined 16 KiB limit. For many or lengthy events, excluding the calendar entity from the recorder may be useful; current attributes remain available. Consider the persistence of event details in the recorder when handling confidential calendars.
+The `events` attribute is specifically excluded from recorder history so that large event lists do not exceed the 16 KiB recorded-attribute limit. The calendar entity and its other recordable attributes remain eligible for recording unless otherwise excluded. The complete live event list remains available to templates, cards and automations. No recorder configuration changes are required.
 
 ---
 

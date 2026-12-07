@@ -1,5 +1,6 @@
 """Tests for DiveraControl calendar entities."""
 
+import json
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
@@ -215,3 +216,103 @@ async def test_calendar_without_filter_preserves_events(hass: HomeAssistant) -> 
     assert result[0].summary == "Legacy event"
     assert result[0].description == "Synthetic description"
     assert result[0].location == "Synthetic location"
+
+
+def test_calendar_event_attributes(hass: HomeAssistant) -> None:
+    """Expose structured events independently of configured calendar filters."""
+    base = {"start": 1700000000, "end": 1700003600}
+    items = {
+        "open": {
+            **base,
+            "title": "Open",
+            "text": "Synthetic description",
+            "address": "Synthetic location",
+            "fullday": False,
+            "participation": 0,
+            "answerable": True,
+            "ucr_self_addressed": True,
+            "accesskey": "not-for-export",
+        },
+        "declined": {
+            **base,
+            "title": "Declined",
+            "participation": 3,
+            "answerable": True,
+            "ucr_self_addressed": False,
+        },
+        "invalid": {"start": "invalid", "end": 1700003600},
+    }
+    coordinator = _create_coordinator(hass, {D_EVENTS: {"items": items}})
+    coordinator.config_entry = SimpleNamespace(
+        data={
+            D_RELATIONS_KEY: {
+                coordinator.ucr_id: {D_CALENDAR_FILTER: {"addressed": "true"}}
+            }
+        }
+    )
+    entity = DiveraCalendar(coordinator)
+
+    assert len(entity._event_list) == 1
+    attributes = entity.extra_state_attributes
+    assert [event["id"] for event in attributes["events"]] == ["declined", "open"]
+    assert attributes["events"][1] == {
+        "id": "open",
+        "summary": "Open",
+        "start": "2023-11-14T22:13:20+00:00",
+        "end": "2023-11-14T23:13:20+00:00",
+        "description": "Synthetic description",
+        "location": "Synthetic location",
+        "all_day": False,
+        "participation": 0,
+        "answerable": True,
+        "ucr_self_addressed": True,
+    }
+    assert json.loads(json.dumps(attributes)) == attributes
+
+
+@pytest.mark.parametrize("participation", [None, False, "0", 4])
+def test_unknown_event_attribute_status(
+    hass: HomeAssistant, participation: object
+) -> None:
+    """Do not interpret missing or invalid values as pending or false."""
+    entity = DiveraCalendar(_create_coordinator(hass))
+    entity.update_events(
+        {
+            "unknown": {
+                "start": 1700000000,
+                "end": 1700003600,
+                "participation": participation,
+                "answerable": "false",
+            }
+        }
+    )
+    event = entity.extra_state_attributes["events"][0]
+    assert event["participation"] is None
+    assert event["answerable"] is None
+    assert event["ucr_self_addressed"] is None
+
+
+def test_event_attributes_stable_across_updates(hass: HomeAssistant) -> None:
+    """Reordered unchanged API data must yield identical state attributes."""
+    base = {"start": 1700000000, "end": 1700003600, "answerable": True}
+    items = {
+        "b": {**base, "participation": 0},
+        "a": {**base, "participation": 1},
+        "c": {**base, "start": 1699999000, "participation": 2},
+    }
+    entity = DiveraCalendar(_create_coordinator(hass))
+    entity.update_events(items)
+    previous = entity.extra_state_attributes
+    assert [event["id"] for event in previous["events"]] == ["c", "a", "b"]
+
+    entity.update_events(dict(reversed(list(items.items()))))
+    assert entity.extra_state_attributes == previous
+
+    items["b"]["participation"] = 3
+    entity.update_events(items)
+    assert entity.extra_state_attributes != previous
+    assert previous["events"][2]["participation"] == 0
+    assert entity.extra_state_attributes["events"][2]["participation"] == 3
+
+    entity.update_events({})
+    assert entity.extra_state_attributes == {"events": []}

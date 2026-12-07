@@ -284,3 +284,17 @@ mypy custom_components/diveracontrol
 | AP-08 | Dokumentation, CI, Pull Request | Alle automatisierten Prüfungen und 12/12 Praxistests bestanden; Upstream-PR und Review offen |
 
 **Definition of Done:** Optionale Filter pro UCR, sichere Migration, unveränderte Standarddarstellung, vollständig dokumentierte und bestandene Tests/Checks, Pull Request gegen Upstream-`dev`.
+
+## 7. Separate Folgeerweiterung: Kalender-Termindaten als Attribut
+
+**Branch:** [`feature/calendar-event-attributes`](https://github.com/Bhomas86/DiveraControl/tree/feature/calendar-event-attributes), auf Basis von `contrib/calendar-filters`. Erster Beitragsbranch unverändert. [Interner Draft-PR #2](https://github.com/Bhomas86/DiveraControl/pull/2), nicht mergen.
+
+- [x] Read-only-Attribut `events` je UCR mit ID, Titel, Beginn/Ende, Beschreibung, Ort, Ganztagsinformation, `participation`, `answerable`, `ucr_self_addressed`.
+- [x] Unabhängig von globalen Kalenderfiltern, stabile Sortierung nach Beginn und ID; unbekannte Statuswerte als `null`; keine neuen API-Abfragen oder Entitäten.
+- [x] Recorder-Ausschluss ausschließlich für `events` mittels `_unrecorded_attributes`.
+- [x] Deutsche/englische Dokumentation; 384/384 automatisierte Tests, alle 7 CI-Prüfungen bestanden ([Tests](https://github.com/Bhomas86/DiveraControl/actions/runs/47918266512), [CI](https://github.com/Bhomas86/DiveraControl/actions/runs/47918266638)). Getesteter Commit `1df101b1409e0935daeb5a9b07fc7e298033b433`.
+- [x] Praxistest: 86 Termine, 23.061 JSON-Zeichen live vor und nach Recorder-Ausschluss abrufbar. Neuester SQLite-Eintrag vom 07.12.2026 22:05:59 enthält normale Kalenderattribute (223 Bytes), aber kein `events`. Keine Recorder-Warnung im geprüften Protokoll; nur allgemeine Custom-Integration-Warnung.
+- [ ] Kartenanzeige und Unabhängigkeit von globalem Filter separat praktisch bestätigen (automatisierte Unabhängigkeitsprüfung bestanden).
+- [ ] Maintainer-Abstimmung in Issue #180: Kommentarversuch nach praktischer Recorder-Abnahme mit HTTP 403 (`Resource not accessible by integration`) abgelehnt; manuelle Rückmeldung durch Betreiber erforderlich. Upstream-PR der ersten Erweiterung war bei der aktuellen Suche nicht nachweisbar. Keine Änderung an Upstream, kein Merge.
+
+**Hinweis:** Keine tatsächlichen Termininhalte, Zugangsdaten oder privaten Infrastrukturangaben veröffentlicht. Folgeerweiterung erst nach Abstimmung und Berücksichtigung des ersten Beitrags einreichen.

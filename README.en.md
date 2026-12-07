@@ -207,6 +207,28 @@ The filters apply to the existing calendar entity. Changes take effect after sav
 
 On upgrade, existing users are automatically given disabled default filters. Existing credentials remain unchanged.
 
+#### Event data for custom dashboard cards
+
+The calendar entity's additional state attribute `events` contains the events with valid timestamps returned by DIVERA for that UCR, independently of the calendar filters. These filters do not change access permissions: even filtered-out events are readable through this attribute. It contains no API keys and provides no event-writing capability.
+
+Each event exposes `id`, `summary`, `start`, `end`, `description`, `location`, `all_day`, `participation`, `answerable` and `ucr_self_addressed`. Start and end are ISO 8601 UTC timestamps. Unknown or invalid filter values are represented as `null`. Events are sorted consistently by start time and ID.
+
+Example of personally addressed future events awaiting a response (replace the entity ID):
+
+```jinja
+{% set events = state_attr('calendar.divera_calendar', 'events') or [] %}
+{% for event in events
+   | selectattr('ucr_self_addressed', 'sameas', true)
+   | selectattr('answerable', 'sameas', true)
+   | selectattr('participation', 'eq', 0) %}
+  {% if as_timestamp(event.start) >= as_timestamp(now()) %}
+- {{ as_local(as_datetime(event.start)).strftime('%Y-%m-%d %H:%M') }} – {{ event.summary }}
+  {% endif %}
+{% endfor %}
+```
+
+Recorder settings remain unchanged. Home Assistant cannot record state attributes exceeding the combined 16 KiB limit. For many or lengthy events, excluding the calendar entity from the recorder may be useful; current attributes remain available. Consider the persistence of event details in the recorder when handling confidential calendars.
+
 ---
 
 ### 🌐 Base URL

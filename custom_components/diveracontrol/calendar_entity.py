@@ -31,6 +31,9 @@ class DiveraCalendar(BaseDiveraEntity, CalendarEntity):
     _attr_translation_key = "calendar"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
+    # Keep the potentially large live event list out of recorder history.
+    _unrecorded_attributes = frozenset({"events"})
+
     def __init__(self, coordinator: DiveraCoordinator) -> None:
         """Initialize the calendar entity."""
         super().__init__(coordinator)

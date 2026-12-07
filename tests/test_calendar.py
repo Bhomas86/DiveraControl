@@ -316,3 +316,24 @@ def test_event_attributes_stable_across_updates(hass: HomeAssistant) -> None:
 
     entity.update_events({})
     assert entity.extra_state_attributes == {"events": []}
+
+
+def test_calendar_event_attributes_excluded_from_recorder(
+    hass: HomeAssistant,
+) -> None:
+    """Keep the live event list accessible without recording it in history."""
+    entity = DiveraCalendar(_create_coordinator(hass))
+    entity.update_events(
+        {
+            "large": {
+                "start": 1700000000,
+                "end": 1700003600,
+                "text": "x" * 17000,
+            }
+        }
+    )
+
+    assert entity._unrecorded_attributes == frozenset({"events"})
+    attributes = entity.extra_state_attributes
+    assert len(json.dumps(attributes).encode("utf-8")) > 16 * 1024
+    assert attributes["events"][0]["description"] == "x" * 17000

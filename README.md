@@ -199,6 +199,28 @@ Die Filter wirken auf die bestehende Kalenderentität und werden nach dem Speich
 
 Beim Upgrade werden vorhandene Benutzer automatisch mit deaktivierten Standardfiltern ergänzt. Die bisherigen Zugangsdaten bleiben erhalten.
 
+#### Termindaten für eigene Dashboard-Karten
+
+Das zusätzliche Zustandsattribut `events` der Kalenderentität enthält die von DIVERA für die jeweilige UCR gelieferten Termine mit gültigen Zeitangaben, unabhängig von den Kalenderfiltern. Die Filter ändern nicht die Zugriffsrechte; auch ausgefilterte Termine sind über das Attribut lesbar. Das Attribut enthält keine API-Schlüssel und erlaubt keine Änderungen an Terminen.
+
+Je Termin stehen `id`, `summary`, `start`, `end`, `description`, `location`, `all_day`, `participation`, `answerable` und `ucr_self_addressed` bereit. Beginn und Ende sind ISO-8601-Zeitangaben in UTC. Unbekannte oder ungültige Filterwerte werden als `null` ausgegeben. Die Liste ist stabil nach Beginn und ID sortiert.
+
+Beispiel für persönlich adressierte, zukünftige Termine ohne Rückmeldung (Entitäts-ID ersetzen):
+
+```jinja
+{% set events = state_attr('calendar.divera_kalender', 'events') or [] %}
+{% for event in events
+   | selectattr('ucr_self_addressed', 'sameas', true)
+   | selectattr('answerable', 'sameas', true)
+   | selectattr('participation', 'eq', 0) %}
+  {% if as_timestamp(event.start) >= as_timestamp(now()) %}
+- {{ as_local(as_datetime(event.start)).strftime('%d.%m.%Y %H:%M') }} – {{ event.summary }}
+  {% endif %}
+{% endfor %}
+```
+
+Der Recorder bleibt unverändert. Home Assistant kann Zustandsattribute oberhalb seiner Gesamtgrößengrenze von 16 KiB nicht historisieren. Bei vielen oder langen Terminen kann deshalb ein Ausschluss der Kalenderentität vom Recorder sinnvoll sein. Die aktuellen Attribute bleiben dennoch abrufbar. Die Termindaten können im Recorder gespeichert werden; berücksichtige dies bei vertraulichen Kalendern.
+
 ---
 
 ### 🌐 Basis-URL

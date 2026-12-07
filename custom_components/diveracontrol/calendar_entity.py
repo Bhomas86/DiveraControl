@@ -1,6 +1,7 @@
 """Support for Divera Control calendar events."""
 
 import logging
+from collections.abc import Mapping
 from datetime import datetime
 from typing import Any
 
@@ -9,7 +10,12 @@ from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.util.dt import parse_datetime, utc_from_timestamp, utcnow
 
-from .const import D_EVENTS
+from .calendar_filters import (
+    PARTICIPATION_VALUES,
+    normalize_calendar_filter,
+    should_include_event,
+)
+from .const import D_CALENDAR_FILTER, D_EVENTS, D_RELATIONS_KEY
 from .coordinator import DiveraCoordinator
 from .entity import BaseDiveraEntity
 
@@ -25,6 +31,9 @@ class DiveraCalendar(BaseDiveraEntity, CalendarEntity):
     _attr_translation_key = "calendar"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
+    # Keep the potentially large live event list out of recorder history.
+    _unrecorded_attributes = frozenset({"events"})
+
     def __init__(self, coordinator: DiveraCoordinator) -> None:
         """Initialize the calendar entity."""
         super().__init__(coordinator)
@@ -33,6 +42,9 @@ class DiveraCalendar(BaseDiveraEntity, CalendarEntity):
         self.entity_id = f"calendar.{self.ucr_id}_calendar"
 
         self._event_list: list[dict[str, Any]] = []
+        self._calendar_events: list[dict[str, Any]] = []
+        # The coordinator has already fetched its initial data before entity setup.
+        self.update_events(self.coordinator.data.get(D_EVENTS, {}).get("items", {}))
 
     @callback
     def _handle_coordinator_update(self) -> None:
@@ -43,6 +55,11 @@ class DiveraCalendar(BaseDiveraEntity, CalendarEntity):
 
         self.update_events(event_items)
         self.async_write_ha_state()
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Expose this UCR's events for independent dashboard filtering."""
+        return {"events": self._calendar_events}
 
     @property
     def event(self) -> CalendarEvent | None:
@@ -83,6 +100,25 @@ class DiveraCalendar(BaseDiveraEntity, CalendarEntity):
     def update_events(self, event_items: dict[str, Any]) -> None:
         """Update the event list with new data."""
         self._event_list = []
+        calendar_events: list[dict[str, Any]] = []
+
+        config_entry = self.coordinator.config_entry
+        relations = (
+            config_entry.data.get(D_RELATIONS_KEY, {})
+            if config_entry is not None
+            else {}
+        )
+        relation: object = (
+            next(
+                (value for key, value in relations.items() if str(key) == self.ucr_id),
+                {},
+            )
+            if isinstance(relations, Mapping)
+            else {}
+        )
+        filters = normalize_calendar_filter(
+            relation.get(D_CALENDAR_FILTER) if isinstance(relation, Mapping) else None
+        )
 
         for event_id, event_data in event_items.items():
             start_ts = event_data.get("start", 0)
@@ -92,19 +128,61 @@ class DiveraCalendar(BaseDiveraEntity, CalendarEntity):
                 _LOGGER.debug("Skipping event %s with invalid timestamps", event_id)
                 continue
 
-            start = utc_from_timestamp(start_ts)
-            end = utc_from_timestamp(end_ts)
+            try:
+                start = utc_from_timestamp(start_ts)
+                end = utc_from_timestamp(end_ts)
+            except (TypeError, ValueError, OverflowError, OSError):
+                _LOGGER.debug("Skipping event %s with invalid timestamps", event_id)
+                continue
 
-            self._event_list.append(
+            summary = event_data.get("title", "Kein Titel")
+            description = event_data.get("text", "")
+            location = event_data.get("address", "")
+            all_day = event_data.get("fullday", False)
+            participation = event_data.get("participation")
+            answerable = event_data.get("answerable")
+            addressed = event_data.get("ucr_self_addressed")
+
+            calendar_events.append(
                 {
-                    "start": {"dateTime": start.isoformat()},
-                    "end": {"dateTime": end.isoformat()},
-                    "summary": event_data.get("title", "Kein Titel"),
-                    "description": event_data.get("text", ""),
-                    "location": event_data.get("address", ""),
-                    "all_day": event_data.get("fullday", False),
+                    "id": str(event_id),
+                    "summary": summary,
+                    "start": start.isoformat(),
+                    "end": end.isoformat(),
+                    "description": description,
+                    "location": location,
+                    "all_day": all_day,
+                    "participation": (
+                        participation
+                        if isinstance(participation, int)
+                        and not isinstance(participation, bool)
+                        and participation in PARTICIPATION_VALUES
+                        else None
+                    ),
+                    "answerable": answerable if isinstance(answerable, bool) else None,
+                    "ucr_self_addressed": (
+                        addressed if isinstance(addressed, bool) else None
+                    ),
                 }
             )
+
+            if should_include_event(event_data, filters):
+                self._event_list.append(
+                    {
+                        "start": {"dateTime": start.isoformat()},
+                        "end": {"dateTime": end.isoformat()},
+                        "summary": summary,
+                        "description": description,
+                        "location": location,
+                        "all_day": all_day,
+                    }
+                )
+
+        # Stable order, even when DIVERA changes the order of its event mapping.
+        # Replace rather than mutate the list referenced by previous HA states.
+        self._calendar_events = sorted(
+            calendar_events, key=lambda event: (event["start"], event["id"])
+        )
 
         _LOGGER.debug(
             "Updated calendar %s with %d events",

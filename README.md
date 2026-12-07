@@ -185,6 +185,44 @@ Die Intervalle werden **je Einheit** konfiguriert:
 > - Für **Echtzeit-Updates** → [Webhooks](#-webhooks-für-echtzeit-updates) nutzen.
 
 ---
+### 📅 Kalenderfilter pro Benutzer
+
+Unter **Einstellungen → Geräte & Dienste → DiveraControl → Konfigurieren → Kalenderfilter** kann für jeden Benutzer (UCR) der Kalender separat gefiltert werden.
+
+- **Persönliche Adressierung:** alle Termine (Standard), nur persönlich adressierte oder nur nicht adressierte Termine.
+- **Teilnahmestatusfilter:** optional aktivieren und die gewünschten Status (keine Rückmeldung, zugesagt, unsicher, abgesagt) auswählen. Mehrere Status sind kombinierbar.
+- **Termine ohne Antwortmöglichkeit:** bei aktivem Teilnahmestatusfilter gesondert ein- oder ausblenden.
+
+Beispiel: Wähle „Nur persönlich adressierte Termine“, aktiviere den Teilnahmestatusfilter, markiere „Noch keine Rückmeldung“ und „Zugesagt“ und deaktiviere „Termine ohne Antwortmöglichkeit anzeigen“.
+
+Die Filter wirken auf die bestehende Kalenderentität und werden nach dem Speichern durch Neuladen der Integration übernommen. Ohne aktivierte Filter bleiben alle bisherigen Termine sichtbar. Die Filter ändern keine DIVERA-Berechtigungen oder Termine und benötigen keine zusätzlichen API-Abfragen.
+
+Beim Upgrade werden vorhandene Benutzer automatisch mit deaktivierten Standardfiltern ergänzt. Die bisherigen Zugangsdaten bleiben erhalten.
+
+#### Termindaten für eigene Dashboard-Karten
+
+Das zusätzliche Zustandsattribut `events` der Kalenderentität enthält die von DIVERA für die jeweilige UCR gelieferten Termine mit gültigen Zeitangaben, unabhängig von den Kalenderfiltern. Die Filter ändern nicht die Zugriffsrechte; auch ausgefilterte Termine sind über das Attribut lesbar. Das Attribut enthält keine API-Schlüssel und erlaubt keine Änderungen an Terminen.
+
+Je Termin stehen `id`, `summary`, `start`, `end`, `description`, `location`, `all_day`, `participation`, `answerable` und `ucr_self_addressed` bereit. Beginn und Ende sind ISO-8601-Zeitangaben in UTC. Unbekannte oder ungültige Filterwerte werden als `null` ausgegeben. Die Liste ist stabil nach Beginn und ID sortiert.
+
+Beispiel für persönlich adressierte, zukünftige Termine ohne Rückmeldung (Entitäts-ID ersetzen):
+
+```jinja
+{% set events = state_attr('calendar.divera_kalender', 'events') or [] %}
+{% for event in events
+   | selectattr('ucr_self_addressed', 'sameas', true)
+   | selectattr('answerable', 'sameas', true)
+   | selectattr('participation', 'eq', 0) %}
+  {% if as_timestamp(event.start) >= as_timestamp(now()) %}
+- {{ as_local(as_datetime(event.start)).strftime('%d.%m.%Y %H:%M') }} – {{ event.summary }}
+  {% endif %}
+{% endfor %}
+```
+
+Das Attribut `events` wird gezielt von der Recorder-Historisierung ausgeschlossen, damit umfangreiche Terminlisten die Attributgrößengrenze von 16 KiB nicht überschreiten. Die Kalenderentität und ihre übrigen historisierbaren Attribute bleiben im Recorder verfügbar, sofern sie dort nicht anderweitig ausgeschlossen sind. Die vollständige aktuelle Terminliste bleibt für Templates, Karten und Automationen verfügbar. Änderungen an der Recorder-Konfiguration sind nicht erforderlich.
+
+---
+
 ### 🌐 Basis-URL
 
 Die Basis-Adresse der Divera-Instanz kann **individuell angepasst** werden.

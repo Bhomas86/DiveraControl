@@ -219,7 +219,7 @@ Beispiel für persönlich adressierte, zukünftige Termine ohne Rückmeldung (En
 {% endfor %}
 ```
 
-Der Recorder bleibt unverändert. Home Assistant kann Zustandsattribute oberhalb seiner Gesamtgrößengrenze von 16 KiB nicht historisieren. Bei vielen oder langen Terminen kann deshalb ein Ausschluss der Kalenderentität vom Recorder sinnvoll sein. Die aktuellen Attribute bleiben dennoch abrufbar. Die Termindaten können im Recorder gespeichert werden; berücksichtige dies bei vertraulichen Kalendern.
+Das Attribut `events` wird gezielt von der Recorder-Historisierung ausgeschlossen, damit umfangreiche Terminlisten die Attributgrößengrenze von 16 KiB nicht überschreiten. Die Kalenderentität und ihre übrigen historisierbaren Attribute bleiben im Recorder verfügbar, sofern sie dort nicht anderweitig ausgeschlossen sind. Die vollständige aktuelle Terminliste bleibt für Templates, Karten und Automationen verfügbar. Änderungen an der Recorder-Konfiguration sind nicht erforderlich.
 
 ---
 
